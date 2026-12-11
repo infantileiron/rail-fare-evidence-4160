@@ -1,0 +1,10 @@
+{
+  "text": "train cancelled",
+  "product": "through",
+  "legs": [
+    "ORCH-CITY",
+    "CITY-BAY"
+  ],
+  "day": 400,
+  "citation": "RF-11:1:OCN-5"
+}

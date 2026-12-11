@@ -1,0 +1,9 @@
+{
+  "text": "train cancelled",
+  "product": "through",
+  "legs": [
+    "ORCH-CITY",
+    "CITY-BAY"
+  ],
+  "day": 400
+}

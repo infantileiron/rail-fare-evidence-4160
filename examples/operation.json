@@ -1,0 +1,9 @@
+{
+  "command": "retire_exception",
+  "payload": {
+    "id": "RF-11",
+    "revision": 1,
+    "reason": "Source superseded at dispatch"
+  },
+  "expected_generation": 1
+}
