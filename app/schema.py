@@ -1,4 +1,4 @@
-VERSION = 1
+VERSION = 2
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS documents (
@@ -76,7 +76,31 @@ CREATE TABLE IF NOT EXISTS responses (
     created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (impression, item, event)
 );
+CREATE TABLE IF NOT EXISTS handover_acceptances (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    acceptance_id TEXT NOT NULL UNIQUE,
+    version TEXT NOT NULL CHECK(version IN ('old','new')),
+    cited INTEGER NOT NULL CHECK(cited IN (0,1)),
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS handover_segments (
+    acceptance_id TEXT NOT NULL REFERENCES handover_acceptances(acceptance_id) ON DELETE CASCADE,
+    section TEXT NOT NULL,
+    position INTEGER NOT NULL CHECK(position BETWEEN 1 AND 10),
+    PRIMARY KEY (acceptance_id, section)
+);
+CREATE TABLE IF NOT EXISTS handover_receipts (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    receipt_id TEXT NOT NULL UNIQUE,
+    acceptance_id TEXT NOT NULL REFERENCES handover_acceptances(acceptance_id) ON DELETE CASCADE,
+    version TEXT NOT NULL CHECK(version IN ('old','new')),
+    section TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 CREATE INDEX IF NOT EXISTS changes_by_document ON changes(document_id, change_no DESC);
 CREATE INDEX IF NOT EXISTS impression_actor ON impressions(actor, generation);
 CREATE INDEX IF NOT EXISTS journal_generation ON journal(generation, event DESC);
+CREATE INDEX IF NOT EXISTS handover_acceptances_version ON handover_acceptances(version, cited);
+CREATE INDEX IF NOT EXISTS handover_receipts_version_section ON handover_receipts(version, section);
+CREATE INDEX IF NOT EXISTS handover_segments_section ON handover_segments(section);
 """

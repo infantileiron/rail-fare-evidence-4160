@@ -1,3 +1,4 @@
+import math
 from urllib.parse import parse_qs, urlsplit
 
 from app.errors import BusinessError, Missing, PayloadTooLarge
@@ -43,6 +44,30 @@ def query_integer(query, field, default=None, optional=False):
     return int(raw)
 
 
+def query_float(query, field, default, low, high):
+    raw = query.get(field)
+    if raw is None:
+        return default
+    try:
+        value = float(raw)
+    except (TypeError, ValueError) as error:
+        raise BusinessError(f"Invalid {field}") from error
+    if not math.isfinite(value) or not low <= value <= high:
+        raise BusinessError(f"Invalid {field}")
+    return value
+
+
+def query_bool(query, field, default=True):
+    raw = query.get(field)
+    if raw is None:
+        return default
+    if raw in {"1", "true", "TRUE", "yes", "YES", "on"}:
+        return True
+    if raw in {"0", "false", "FALSE", "no", "NO", "off"}:
+        return False
+    raise BusinessError(f"Invalid {field}")
+
+
 def dispatch_get(service, actor, path, query):
     if path == "/v1/profile":
         return service.profile()
@@ -55,6 +80,13 @@ def dispatch_get(service, actor, path, query):
         return {"events": service.events(actor, query_integer(query, "after", 0))}
     if path == "/v1/measurements":
         return service.measurements(actor, query_integer(query, "generation"))
+    if path in {"/v1/handover", "/v1/shift-handover"}:
+        return service.handover_report(
+            actor,
+            settle=query_bool(query, "settle", True),
+            settle_budget_ms=query_float(query, "budget_ms", 75.0, 0.0, 500.0),
+            settle_min_ms=query_float(query, "min_ms", 40.0, 0.0, 500.0),
+            quiet_ms=query_float(query, "quiet_ms", 5.0, 0.0, 200.0))
     raise Missing("No such endpoint")
 
 
@@ -65,6 +97,14 @@ def dispatch_post(service, actor, path, payload, key):
         return service.preview(actor, payload)
     if path == "/v1/feedback":
         return service.add_feedback(actor, payload)
+    if path == "/v1/handover/seed":
+        return service.handover_seed(actor)
+    if path == "/v1/handover/demo":
+        return service.handover_demo(actor)
+    if path == "/v1/handover/acceptances":
+        return service.handover_register_acceptance(actor, payload)
+    if path == "/v1/handover/receipts":
+        return service.handover_record_receipt(actor, payload, key)
     commands = {"ingest", "stage", "publish", "rollback", "operate"}
     prefix = "/v1/"
     if path.startswith(prefix) and path[len(prefix):] in commands:

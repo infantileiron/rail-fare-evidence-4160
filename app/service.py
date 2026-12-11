@@ -1,4 +1,4 @@
-from app import deltas, feedback, inventory, journal, observability, policies, release_checks, releases
+from app import deltas, feedback, handover, inventory, journal, observability, policies, release_checks, releases
 from app.access import Actor
 from app.db import Store
 from app.domain.contracts import COMMANDS, DEMOS, OTHER_POLICY, POLICY, PROFILE, RECORDS
@@ -13,6 +13,7 @@ class CatalogService:
     def __init__(self, database):
         self.store = Store(database)
         self.store.initialize()
+        self.handover = handover.HandoverBoard(self.store)
 
     def seed(self):
         with self.store.transaction(write=True) as db:
@@ -70,6 +71,46 @@ class CatalogService:
         actor.require("audit")
         with self.store.transaction() as db:
             return observability.measurements(db, generation)
+
+    # -- 雁行城际换班交班统计 -------------------------------------------------
+
+    def handover_report(self, actor, *, settle=True, settle_budget_ms=75.0,
+                        settle_min_ms=40.0, quiet_ms=5.0):
+        actor.require("search")
+        budget_ms = float(settle_budget_ms)
+        min_ms = float(settle_min_ms)
+        quiet_ms = float(quiet_ms)
+        if not 0.0 <= budget_ms <= 500.0 or not 0.0 <= min_ms <= budget_ms \
+                or not 0.0 <= quiet_ms <= 200.0:
+            raise BusinessError("settle budget/min/quiet must be within their ranges")
+        return self.handover.report(
+            settle=bool(settle),
+            settle_budget=budget_ms / 1000.0,
+            settle_min=min_ms / 1000.0,
+            quiet=quiet_ms / 1000.0)
+
+    def handover_seed(self, actor):
+        actor.require("edit")
+        return self.handover.seed_canonical()
+
+    def handover_register_acceptance(self, actor, payload):
+        actor.require("edit")
+        return self.handover.register_acceptance(object_value(payload))
+
+    def handover_record_receipt(self, actor, payload, key=None):
+        actor.require("edit")
+        body = object_value(payload)
+        if not key:
+            return self.handover.record_receipt(body)
+        # 可选的 HTTP Idempotency-Key 重放；业务幂等仍以 receipt_id 为准。
+        with self.store.transaction(write=True) as db:
+            return journal.once(db, actor.name, key, "handover_receipt", body,
+                                lambda: handover.insert_receipt(
+                                    db, **handover.parse_receipt_payload(body)))
+
+    def handover_demo(self, actor):
+        actor.require("edit")
+        return handover.run_canonical_race()
 
     def add_feedback(self, actor, payload):
         actor.require("feedback")

@@ -36,6 +36,27 @@ def parser():
     changes.add_argument("--limit", type=int, default=25)
     events = commands.add_parser("audit", help="Read the mutation trail")
     events.add_argument("--after", type=int, default=0)
+    handover = commands.add_parser("handover",
+                                  help="Show the old/new rebooking-terms rejection handover report")
+    handover.add_argument("--no-settle", action="store_true",
+                         help="Answer from the immediate snapshot without waiting for in-flight receipts")
+    handover.add_argument("--budget-ms", type=float, default=75.0,
+                         help="Bounded wait budget for late receipts before the snapshot (default 75)")
+    handover.add_argument("--min-ms", type=float, default=40.0,
+                         help="Minimum observation window covering a ~15ms in-flight receipt (default 40)")
+    handover.add_argument("--quiet-ms", type=float, default=5.0,
+                         help="Quiet window after the last observed change (default 5)")
+    commands.add_parser("handover-seed",
+                        help="Seed the canonical 2001/2000 shift-handover scenario")
+    handover_receipt = commands.add_parser("handover-receipt",
+                                           help="Record one rejection receipt (idempotent by receipt_id)")
+    handover_receipt.add_argument("input")
+    handover_receipt.add_argument("--key", help="Optional HTTP-style retry key")
+    handover_acceptance = commands.add_parser("handover-acceptance",
+                                              help="Register an acceptance with its route sections")
+    handover_acceptance.add_argument("input")
+    commands.add_parser("handover-demo",
+                         help="Run the 15ms late-receipt / four-window p95 self-check")
     serve = commands.add_parser("serve", help="Start the standard-library HTTP service")
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", default=8000, type=int)

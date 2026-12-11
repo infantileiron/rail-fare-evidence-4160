@@ -51,6 +51,24 @@ def command_handler(args, service, actor):
         return {"events": service.events(actor, args.after)}
     if command == "measurements":
         return service.measurements(actor, args.generation)
+    if command == "handover":
+        return service.handover_report(
+            actor, settle=not args.no_settle,
+            settle_budget_ms=args.budget_ms, settle_min_ms=args.min_ms,
+            quiet_ms=args.quiet_ms)
+    if command == "handover-seed":
+        return service.handover_seed(actor)
+    if command == "handover-demo":
+        result = service.handover_demo(actor)
+        if not result.get("ok"):
+            raise BusinessError("Handover scenario self-check failed",
+                                details={"checks": result.get("checks")})
+        return result
+    if command in {"handover-receipt", "handover-acceptance"}:
+        body = input_file(args.input)
+        if command == "handover-receipt":
+            return service.handover_record_receipt(actor, body, getattr(args, "key", None))
+        return service.handover_register_acceptance(actor, body)
     body = input_file(args.input)
     if command == "search":
         return service.search(actor, body, args.observe)

@@ -24,6 +24,32 @@ python3 -m unittest
 正常样例首条结果为 `RF-11`。异常样例命令报告结构化输入错误。
 可在已配置 pytest 的测试环境中运行 `pytest -q`。
 
+## 换班交班统计（两版改签条款拒办）
+
+领班交班时需要两版改签条款的拒办回执与占比升降。`app/handover.py` 提供修复后的
+交班统计：占比用 `Fraction` 精确比较（`1/2000` 与 `1/2001` 的差约
+`2.4988e-7` 不再被六位舍入抹成“持平”，变化值绝对误差远小于 `1e-9`）；
+占比分子按受理去重，一次受理两段车程都被拒办也只算一笔；回执按 `receipt_id`
+幂等，且每张回执归属于具体区段，`sections` 明细中各区段只认自己的回执。
+
+```sh
+export CATALOG_DB=data/handover.sqlite3
+python3 -m app handover-seed          # 写入 2001/2000 标准场景（幂等）
+python3 -m app handover               # 交班答复（默认短暂等待在途回执）
+python3 -m app handover --no-settle   # 只要查询发出时刻的即时快照
+python3 -m app handover-receipt examples/handover-receipt.json
+python3 -m app handover-acceptance examples/handover-acceptance.json
+python3 -m app handover-demo          # 复现 15ms 晚到回执 + 四窗口并发与 p95 自检
+python3 -m pytest tests/test_handover.py -q
+```
+
+`handover-demo` 在独立临时库中复现题目时序：旧版双区段受理产生两张回执（占比
+仍只计一笔），另有一张归旧版的回执在查询发出约 15ms 后确认；四个售票口并发
+查询的 p95 必须 ≤ 80ms，且每份答复的回执数与升降来自同一快照并计入晚到回执
+（基线为细微上升 `up`，晚到回执确认后旧版拒办升至 2/2001，变化转为 `down`，
+复核人手调回售票口）。同一回执重试不重复计数，新版受理可照常登记。HTTP 接口
+见 [HTTP 字段](docs/http.md) 的 `/v1/handover*`。
+
 ## 业务流程
 
 - 07:55 导入联程票目和当天值班通知。
@@ -66,6 +92,8 @@ app/                  Python 应用入口、命令和 HTTP 服务
   mutations.py        在同一事务内执行领域操作和重新发布
   feedback.py        曝光与反馈登记
   journal.py         幂等回执和审计事件
+  handover.py        换班交班统计：两版拒办回执、区段归属、精确占比变化与在途结算
+  handover_stats.py  handover 实现的备用导入名（同一份实现）
   domain/            本业务查询、写入规则与演示数据
     contracts.py    项目约定、演示数据和可用操作
     engine.py       在线检索、推荐或答案选择
